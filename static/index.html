@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hyundai Automotive AI Assistant</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js" defer></script>
+</head>
+<body>
+  <!-- AUTH VIEW -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-container">
+      <div class="auth-brand-panel">
+        <div class="brand-badge">HYUNDAI MOTOR CONSULTANT AI</div>
+        <h1>Intelligent Automotive Consultation Powered by RAG</h1>
+        <p class="brand-desc">
+          Explore verified Hyundai vehicle specifications, compare models and trims side-by-side,
+          and receive tailored recommendations grounded strictly in uploaded PDF brochures.
+        </p>
+        <ul class="brand-highlights">
+          <li><strong>Document Intelligence:</strong> Upload &amp; auto-index Hyundai PDF brochures</li>
+          <li><strong>Structured Comparisons:</strong> Alcazar vs Creta, Alcazar variant matrices &amp; i20 vs Aura</li>
+          <li><strong>Zero Hallucination Guardrails:</strong> Inline page-level citations &amp; honest gap reporting</li>
+        </ul>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-tabs">
+          <button id="tab-login" class="auth-tab active" type="button">Sign In</button>
+          <button id="tab-register" class="auth-tab" type="button">Create Account</button>
+        </div>
+
+        <form id="auth-form" class="auth-form">
+          <div id="register-name-group" class="form-group hidden">
+            <label for="auth-name">Full Name</label>
+            <input id="auth-name" type="text" placeholder="e.g., Siva Nagalakshmi" autocomplete="name" />
+          </div>
+
+          <div class="form-group">
+            <label for="auth-email">Email Address</label>
+            <input id="auth-email" type="email" placeholder="you@example.com" required autocomplete="email" />
+          </div>
+
+          <div class="form-group">
+            <label for="auth-password">Password</label>
+            <input id="auth-password" type="password" placeholder="Minimum 6 characters" required autocomplete="current-password" />
+          </div>
+
+          <div id="auth-error" class="alert-error hidden"></div>
+
+          <button id="auth-submit" class="btn btn-primary btn-full" type="submit">
+            Sign In to Assistant
+          </button>
+
+          <div id="demo-fill-box" class="demo-box">
+            <div>
+              <strong>Reviewer Demo Access</strong>
+              <div class="demo-creds">consultant@hyundai-assistant.com / Hyundai@2026</div>
+            </div>
+            <button id="fill-demo-btn" type="button" class="btn btn-secondary btn-sm">
+              Use Demo
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="app-shell" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="mobile-menu-btn" class="icon-btn mobile-only" type="button" aria-label="Toggle sidebar">
+          ☰
+        </button>
+        <div class="logo-mark">H</div>
+        <div>
+          <div class="logo-title">Hyundai AI Consultant</div>
+          <div id="rag-status-pill" class="logo-subtitle">Checking index status...</div>
+        </div>
+      </div>
+
+      <nav class="topbar-nav" aria-label="Primary Navigation">
+        <button id="nav-chat" class="nav-pill active" type="button">AI Chat</button>
+        <button id="nav-docs" class="nav-pill" type="button">
+          Brochures <span id="doc-count-badge" class="count-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="topbar-right">
+        <button id="open-settings-btn" class="btn btn-ghost btn-sm" type="button" title="Configure LLM API Key">
+          AI Settings
+        </button>
+        <div class="user-chip">
+          <span id="user-display-name" class="user-name">User</span>
+        </div>
+        <button id="logout-btn" class="btn btn-outline btn-sm" type="button">Sign Out</button>
+      </div>
+    </header>
+
+    <!-- CHAT WORKSPACE -->
+    <main id="view-chat" class="workspace-chat">
+      <aside id="chat-sidebar" class="chat-sidebar">
+        <div class="sidebar-section">
+          <div class="sidebar-heading">Indexed Vehicles</div>
+          <div id="indexed-models-list" class="model-chips"></div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="sidebar-heading">Suggested Consultations</div>
+          <div class="prompt-list">
+            <button class="prompt-chip" type="button" data-prompt="List the key specifications and features of the Hyundai Alcazar.">
+              Alcazar Key Features
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Compare the Hyundai Alcazar and Hyundai Creta across engine specifications, safety, comfort, technology, and performance.">
+              Compare Alcazar vs Creta
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="Compare all Hyundai Alcazar variants (Executive, Prestige, Platinum, and Signature) in a table.">
+              Compare Alcazar Variants
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="I need a fuel-efficient car for daily city commutes and weekend family trips with good boot space. Should I choose the Hyundai i20 or Aura?">
+              Recommend: i20 vs Aura
+            </button>
+            <button class="prompt-chip" type="button" data-prompt="What is the ex-showroom price and 0-100 km/h time of the Hyundai Palisade?">
+              Test Grounding Guardrail
+            </button>
+          </div>
+        </div>
+
+        <div class="sidebar-footer">
+          <button id="clear-chat-btn" class="btn btn-outline btn-full btn-sm" type="button">
+            Clear Conversation
+          </button>
+        </div>
+      </aside>
+
+      <section class="chat-main">
+        <div id="chat-messages" class="chat-messages"></div>
+
+        <form id="chat-form" class="chat-composer">
+          <textarea
+            id="chat-input"
+            rows="1"
+            placeholder="Ask about Hyundai specs, variant differences, comparisons, or recommendations..."
+            required
+          ></textarea>
+          <button id="chat-send-btn" class="btn btn-primary" type="submit">Send</button>
+        </form>
+      </section>
+    </main>
+
+    <!-- DOCUMENTS WORKSPACE -->
+    <main id="view-docs" class="workspace-docs hidden">
+      <div class="docs-container">
+        <section class="card upload-card">
+          <div>
+            <h2>Upload Hyundai PDF Brochure</h2>
+            <p class="muted">
+              Uploaded PDFs are automatically extracted, chunked by page/section, and indexed for RAG retrieval.
+            </p>
+          </div>
+          <form id="upload-form" class="upload-form">
+            <div class="upload-fields">
+              <div class="form-group">
+                <label for="doc-file-input">Brochure PDF (.pdf)</label>
+                <input id="doc-file-input" type="file" accept=".pdf,application/pdf" required />
+              </div>
+              <div class="form-group">
+                <label for="doc-model-input">Vehicle Model (optional auto-detect)</label>
+                <input id="doc-model-input" type="text" placeholder="e.g., Verna, Venue, Exter, Alcazar" />
+              </div>
+            </div>
+            <button id="upload-submit-btn" class="btn btn-primary" type="submit">
+              Upload &amp; Index Brochure
+            </button>
+          </form>
+          <div id="upload-feedback" class="hidden"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header-row">
+            <div>
+              <h2>Managed Brochures</h2>
+              <p class="muted">View original PDFs, inspect indexed chunks, or remove brochures.</p>
+            </div>
+            <button id="refresh-docs-btn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+          </div>
+
+          <div class="table-wrap">
+            <table class="docs-table">
+              <thead>
+                <tr>
+                  <th>Document Name</th>
+                  <th>Vehicle Model</th>
+                  <th>Upload Date</th>
+                  <th>Pages / Chunks</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="docs-table-body">
+                <tr>
+                  <td colspan="6" class="empty-cell">Loading brochures...</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- CHUNKS INSPECTOR MODAL -->
+  <div id="chunks-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="chunks-modal"></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3 id="chunks-modal-title">Indexed Brochure Chunks</h3>
+        <button class="icon-btn" type="button" data-close-modal="chunks-modal">✕</button>
+      </div>
+      <div id="chunks-modal-body" class="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- AI SETTINGS MODAL -->
+  <div id="settings-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="settings-modal"></div>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>AI Model Settings (Optional)</h3>
+        <button class="icon-btn" type="button" data-close-modal="settings-modal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          The assistant works out-of-the-box with grounded RAG retrieval. Optionally provide a Gemini, OpenAI,
+          or Groq API key for full generative synthesis (stored only in your browser session).
+        </p>
+        <div class="form-group">
+          <label for="setting-provider">Provider</label>
+          <select id="setting-provider">
+            <option value="">Server Default</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="openai">OpenAI</option>
+            <option value="groq">Groq</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="setting-apikey">API Key (Session Only)</label>
+          <input id="setting-apikey" type="password" placeholder="Optional API key" />
+        </div>
+        <div class="modal-actions">
+          <button id="save-settings-btn" class="btn btn-primary" type="button">Save Settings</button>
+          <button class="btn btn-outline" type="button" data-close-modal="settings-modal">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
