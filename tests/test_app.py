@@ -158,3 +158,23 @@ def test_rag_capabilities_and_grounding(client: TestClient):
     assert r4.status_code == 200
     ans4 = r4.json()["assistant_message"]["content"]
     assert "do not contain information" in ans4.lower()
+
+    # 5. Grounding refusal for unsupported topic (price) on uploaded vehicle
+    r5 = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"message": "What is the ex-showroom price of the Hyundai Alcazar?"},
+    )
+    assert r5.status_code == 200
+    ans5 = r5.json()["assistant_message"]["content"]
+    assert "do not contain information" in ans5.lower()
+
+    # 6. Alcazar variant comparison renders structured table
+    r6 = client.post(
+        "/api/chat",
+        headers=headers,
+        json={"message": "Compare all Hyundai Alcazar variants"},
+    )
+    assert r6.status_code == 200
+    ans6 = r6.json()["assistant_message"]["content"]
+    assert "Executive" in ans6 and "Signature" in ans6 and "|" in ans6

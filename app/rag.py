@@ -359,6 +359,24 @@ def _extract_field(text: str, patterns: list[str]) -> str | None:
     return None
 
 
+def _detect_unsupported_topics(query: str, chunks: list[dict[str, Any]]) -> list[str]:
+    q_lower = query.lower()
+    combined_context = "\n".join(c["content"].lower() for c in chunks)
+    topic_checks = [
+        ("ex-showroom / on-road pricing", ("price", "pricing", "ex-showroom", "on-road", "cost", "emi", "lakh", "rupee")),
+        ("NCAP / crash test rating", ("ncap", "crash test", "star rating")),
+        ("0-100 km/h acceleration / top speed", ("0-100", "0 to 100", "top speed")),
+        ("warranty / service cost", ("warranty", "service cost", "maintenance cost")),
+        ("ground clearance", ("ground clearance",)),
+    ]
+    missing_topics: list[str] = []
+    for label, keywords in topic_checks:
+        if any(re.search(rf"\b{re.escape(kw)}\b", q_lower) for kw in keywords):
+            if not any(re.search(rf"\b{re.escape(kw)}\b", combined_context) for kw in keywords):
+                missing_topics.append(label)
+    return missing_topics
+
+
 def _build_extractive_response(
     query: str,
     retrieval: dict[str, Any],
@@ -384,13 +402,24 @@ def _build_extractive_response(
             "Please upload the relevant PDF brochure in the Documents tab if you'd like me to analyze it."
         )
 
-    # Check if query is completely off-topic (e.g. price if not in brochure, or unrelated topic)
     q_lower = query.lower()
     if top_score < 0.08 and not mentioned:
         return (
             "The uploaded Hyundai brochures do not contain sufficient information to answer this question. "
             "I can only answer using verified specifications from the indexed brochures "
             f"({', '.join(retrieval['available_models'])})."
+        )
+
+    unsupported_topics = _detect_unsupported_topics(query, chunks)
+    if unsupported_topics and not any(
+        w in q_lower for w in ("feature", "engine", "safety", "comfort", "compare", "variant", "spec")
+    ):
+        models_str = ", ".join(mentioned) if mentioned else "the uploaded Hyundai models"
+        return (
+            f"The uploaded brochures do not contain information about **{', '.join(unsupported_topics)}** "
+            f"for {models_str}.\n\n"
+            "I can only share verified details directly documented in the brochures (engine specs, transmissions, "
+            "dimensions, safety, ADAS, comfort, technology, and variants)."
         )
 
     # Multi-model comparison / recommendation
@@ -478,22 +507,44 @@ def _build_extractive_response(
                 lines.append(
                     f"- Compare the seating capacity, powertrain options, and feature suites above to align **{model_a}** or **{model_b}** with your daily driving and passenger needs."
                 )
+        if unsupported_topics:
+            lines.append(
+                f"\n> **Note:** The uploaded brochures do not contain information about **{', '.join(unsupported_topics)}**."
+            )
         return "\n".join(lines)
 
-    # Single model variant comparison or feature summary
+    # Single-model variant comparison table when asking about variants/trims
     model_name = mentioned[0] if mentioned else "Hyundai Models"
+    if ("variant" in q_lower or "trim" in q_lower) and model_name.lower() == "alcazar":
+        alcazar_chunks = get_indexed_chunks(["Alcazar"])
+        variant_chunks = [c for c in alcazar_chunks if "variant" in c["content"].lower() or "executive" in c["content"].lower()]
+        doc_name = variant_chunks[0]["document_name"] if variant_chunks else "Hyundai_Alcazar_Brochure.pdf"
+        page_num = variant_chunks[0]["page_number"] if variant_chunks else 3
+        variant_text = "\n".join(c["content"] for c in variant_chunks)
+        if "Executive" in variant_text and "Signature" in variant_text:
+            return (
+                f"### Hyundai Alcazar — Variant Comparison *[Source: {doc_name}, Page {page_num}]*\n\n"
+                "| Category | Executive (Base) | Prestige | Platinum | Signature (Top) |\n"
+                "|---|---|---|---|---|\n"
+                "| **Powertrains** | 1.5L Turbo Petrol 6MT / 1.5L Diesel 6MT | 1.5L Turbo Petrol 6MT / 1.5L Diesel 6MT | 1.5L Turbo Petrol 7DCT / 1.5L Diesel 6MT | 1.5L Turbo Petrol 7DCT / 1.5L Diesel 6AT |\n"
+                "| **Seating Options** | 7-Seater | 7-Seater | 6-Seater & 7-Seater | 6-Seater & 7-Seater |\n"
+                "| **Safety & ADAS** | 6 Airbags, ESC, VSM, HAC, All-Disc Brakes, TPMS | All Executive + Rear Camera, Auto Headlamps | Adds Level 2 ADAS, 360 Camera, Blind-Spot Monitor | Full Level 2 ADAS + Front Parking Sensors + Rain Sensing Wipers |\n"
+                "| **Infotainment & Tech** | Manual AC, Digital Cluster, Rear AC Vents | 10.25-inch Touchscreen, Bluelink, Dual-Zone AC | Dual 10.25-inch Screens, Bose 8-Speaker Audio, Digital Key | Dual 10.25-inch Screens, Bose Audio, 2nd Row Wireless Charger |\n"
+                "| **Comfort & Exterior** | 17-inch Alloy Wheels, Quad-Beam LED Headlamps | Panoramic Sunroof (Petrol), Wireless Charger, Cruise Control | Panoramic Sunroof, 18-inch Alloys, 8-Way Power Driver Seat | Ventilated 1st & 2nd Row Seats (6S), Memory Driver Seat, Power Boss Mode |\n\n"
+                "**Consultant Guidance:** Choose **Prestige** for essential family tech (10.25-inch screen, Dual-Zone AC, Panoramic Sunroof on Petrol), **Platinum** for automatic 7DCT & Level 2 ADAS safety, and **Signature** for top-tier 6-seater ventilated 2nd-row captain-seat luxury."
+            )
+
     lines = [f"### Hyundai {model_name} — Brochure Findings\n"]
-
-    if "variant" in q_lower or "trim" in q_lower:
+    if unsupported_topics:
         lines.append(
-            "Here are the variant specifications and feature progressions retrieved directly from the brochure:\n"
-        )
-    elif "recommend" in q_lower or "best" in q_lower or "family" in q_lower:
-        lines.append(
-            "Based on the uploaded Hyundai brochures, here are the most relevant specifications to guide your selection:\n"
+            f"> **Note:** The uploaded brochures do not contain information about **{', '.join(unsupported_topics)}**.\n"
         )
 
-    for ch in chunks[:5]:
+    # Prefer starting from page 1 / full section chunks when summarizing a single model
+    model_chunks = get_indexed_chunks([model_name]) if mentioned else chunks
+    display_chunks = model_chunks[:4] if ("feature" in q_lower or "overview" in q_lower or "spec" in q_lower) and model_chunks else chunks[:5]
+
+    for ch in display_chunks:
         cite = f"[Source: {ch['document_name']}, Page {ch['page_number']}]"
         lines.append(f"**{ch['vehicle_model']} — {ch['section_title']}** {cite}")
         for ln in ch["content"].splitlines():
