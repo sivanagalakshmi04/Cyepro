@@ -517,7 +517,13 @@ def _build_extractive_response(
     model_name = mentioned[0] if mentioned else "Hyundai Models"
     if ("variant" in q_lower or "trim" in q_lower) and model_name.lower() == "alcazar":
         alcazar_chunks = get_indexed_chunks(["Alcazar"])
-        variant_chunks = [c for c in alcazar_chunks if "variant" in c["content"].lower() or "executive" in c["content"].lower()]
+        variant_chunks = [
+            c for c in alcazar_chunks
+            if "executive" in c["content"].lower() and "signature" in c["content"].lower()
+        ] or [
+            c for c in alcazar_chunks
+            if "variant" in c["content"].lower() or "executive" in c["content"].lower()
+        ]
         doc_name = variant_chunks[0]["document_name"] if variant_chunks else "Hyundai_Alcazar_Brochure.pdf"
         page_num = variant_chunks[0]["page_number"] if variant_chunks else 3
         variant_text = "\n".join(c["content"] for c in variant_chunks)
