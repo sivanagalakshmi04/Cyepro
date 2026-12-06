@@ -64,11 +64,17 @@ def test_auth_protection_and_seed_brochures(client: TestClient):
     assert {"Alcazar", "Creta", "i20", "Aura"} <= models
     assert all(d["status"] == "indexed" for d in docs)
 
-    # PDF file viewing works
+    # PDF file viewing works and includes embedded car photos (> 35 KB)
     first_id = docs[0]["id"]
     pdf_resp = client.get(f"/api/documents/{first_id}/file", headers=headers)
     assert pdf_resp.status_code == 200
     assert pdf_resp.headers["content-type"] == "application/pdf"
+    assert len(pdf_resp.content) > 35000
+
+    # Static car images are served cleanly
+    for img_name in ("alcazar.jpg", "creta.jpg", "i20.jpg", "aura.jpg"):
+        img_r = client.get(f"/static/images/{img_name}")
+        assert img_r.status_code == 200
 
 
 def test_register_upload_and_delete_brochure(client: TestClient):

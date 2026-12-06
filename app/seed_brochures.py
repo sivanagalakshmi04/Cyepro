@@ -1,58 +1,101 @@
 from pathlib import Path
+from PIL import Image as PILImage
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
 from reportlab.lib.units import mm
-from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+from reportlab.platypus import Image, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from app import config
 from app.auth import hash_password
-from app.database import create_document, create_user, get_user_by_email, list_documents
+from app.database import create_document, create_user, get_user_by_email, list_documents, update_document_status
 from app.pdf_processor import process_and_index_document
 
+IMAGES_DIR = Path(__file__).resolve().parent.parent / "static" / "images"
 
-def _build_pdf(output_path: Path, title: str, subtitle: str, pages: list[dict]) -> None:
+
+def _build_pdf(
+    output_path: Path,
+    title: str,
+    subtitle: str,
+    accent_hex: str,
+    image_filename: str,
+    pages: list[dict],
+) -> None:
     doc = SimpleDocTemplate(
         str(output_path),
         pagesize=A4,
-        leftMargin=18 * mm,
-        rightMargin=18 * mm,
-        topMargin=18 * mm,
-        bottomMargin=18 * mm,
+        leftMargin=16 * mm,
+        rightMargin=16 * mm,
+        topMargin=16 * mm,
+        bottomMargin=16 * mm,
         title=title,
     )
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle(
-        "HyundaiTitle",
+    banner_title_style = ParagraphStyle(
+        "BannerTitle",
         parent=styles["Heading1"],
-        fontSize=20,
-        textColor=colors.HexColor("#002C5F"),
-        spaceAfter=4,
+        fontSize=18,
+        leading=22,
+        textColor=colors.white,
+        spaceAfter=3,
     )
-    sub_style = ParagraphStyle(
-        "HyundaiSub",
+    banner_sub_style = ParagraphStyle(
+        "BannerSub",
         parent=styles["Normal"],
-        fontSize=10.5,
-        textColor=colors.HexColor("#0066A1"),
-        spaceAfter=12,
+        fontSize=10,
+        leading=13,
+        textColor=colors.HexColor("#E0F2FE"),
+        spaceAfter=0,
     )
     h2_style = ParagraphStyle(
         "SectionHead",
         parent=styles["Heading2"],
-        fontSize=13,
+        fontSize=12.5,
         textColor=colors.HexColor("#002C5F"),
-        spaceBefore=10,
-        spaceAfter=5,
+        spaceBefore=8,
+        spaceAfter=4,
     )
     body_style = ParagraphStyle(
         "BodyLine",
         parent=styles["Normal"],
-        fontSize=9.8,
-        leading=14,
+        fontSize=9.6,
+        leading=13.5,
         spaceAfter=3,
     )
 
-    story = [Paragraph(title, title_style), Paragraph(subtitle, sub_style)]
+    banner_tbl = Table(
+        [[Paragraph(title, banner_title_style)], [Paragraph(subtitle, banner_sub_style)]],
+        colWidths=[178 * mm],
+    )
+    banner_tbl.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#002C5F")),
+                ("LINEBELOW", (0, -1), (-1, -1), 3, colors.HexColor(accent_hex)),
+                ("TOPPADDING", (0, 0), (-1, 0), 10),
+                ("BOTTOMPADDING", (0, -1), (-1, -1), 10),
+                ("LEFTPADDING", (0, 0), (-1, -1), 12),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 12),
+            ]
+        )
+    )
+
+    story = [banner_tbl, Spacer(1, 8)]
+
+    img_path = IMAGES_DIR / image_filename
+    if img_path.exists():
+        with PILImage.open(img_path) as im:
+            w, h = im.size
+        target_w = 152 * mm
+        target_h = target_w * (h / max(w, 1))
+        if target_h > 92 * mm:
+            target_h = 92 * mm
+            target_w = target_h * (w / max(h, 1))
+        car_img = Image(str(img_path), width=target_w, height=target_h)
+        car_img.hAlign = "CENTER"
+        story.append(car_img)
+        story.append(Spacer(1, 8))
 
     for page_idx, page in enumerate(pages):
         if page_idx > 0:
@@ -71,7 +114,7 @@ def _build_pdf(output_path: Path, title: str, subtitle: str, pages: list[dict]) 
                             ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
                             ("FONTSIZE", (0, 0), (-1, -1), 8.2),
                             ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E1")),
-                            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F8FAFC")]),
+                            ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#F0F9FF")]),
                             ("VALIGN", (0, 0), (-1, -1), "TOP"),
                             ("PADDING", (0, 0), (-1, -1), 5),
                         ]
@@ -79,7 +122,7 @@ def _build_pdf(output_path: Path, title: str, subtitle: str, pages: list[dict]) 
                 )
                 story.append(Spacer(1, 6))
                 story.append(tbl)
-            story.append(Spacer(1, 6))
+            story.append(Spacer(1, 5))
 
     doc.build(story)
 
@@ -88,6 +131,8 @@ BROCHURE_SPECS = [
     {
         "filename": "Hyundai_Alcazar_Brochure.pdf",
         "model": "Alcazar",
+        "accent": "#00AAD2",
+        "image": "alcazar.jpg",
         "title": "Hyundai ALCAZAR — Official Product Brochure (India)",
         "subtitle": "6 & 7 Seater Premium SUV | 1.5L Turbo GDi Petrol & 1.5L U2 CRDi Diesel",
         "pages": [
@@ -161,6 +206,8 @@ BROCHURE_SPECS = [
     {
         "filename": "Hyundai_Creta_Brochure.pdf",
         "model": "Creta",
+        "accent": "#E11D48",
+        "image": "creta.jpg",
         "title": "Hyundai CRETA — Official Product Brochure (India)",
         "subtitle": "5-Seater Midsize SUV | 1.5L MPi Petrol, 1.5L Turbo GDi Petrol & 1.5L U2 CRDi Diesel",
         "pages": [
@@ -218,6 +265,8 @@ BROCHURE_SPECS = [
     {
         "filename": "Hyundai_i20_Brochure.pdf",
         "model": "i20",
+        "accent": "#2563EB",
+        "image": "i20.jpg",
         "title": "Hyundai i20 — Official Product Brochure (India)",
         "subtitle": "5-Door Premium Hatchback | 1.2L Kappa Petrol Engine",
         "pages": [
@@ -252,6 +301,8 @@ BROCHURE_SPECS = [
     {
         "filename": "Hyundai_Aura_Brochure.pdf",
         "model": "Aura",
+        "accent": "#0D9488",
+        "image": "aura.jpg",
         "title": "Hyundai AURA — Official Product Brochure (India)",
         "subtitle": "Compact Sedan | 1.2L Kappa Petrol & Factory-Fitted Bi-Fuel CNG",
         "pages": [
@@ -300,28 +351,55 @@ def ensure_seed_data() -> None:
         )
 
     existing_docs = list_documents()
-    if existing_docs:
+    existing_by_name = {d["original_name"]: d for d in existing_docs}
+
+    if not existing_docs:
+        for spec in BROCHURE_SPECS:
+            file_path = config.UPLOADS_DIR / spec["filename"]
+            _build_pdf(
+                output_path=file_path,
+                title=spec["title"],
+                subtitle=spec["subtitle"],
+                accent_hex=spec["accent"],
+                image_filename=spec["image"],
+                pages=spec["pages"],
+            )
+            doc_record = create_document(
+                user_id=demo_user["id"],
+                filename=spec["filename"],
+                original_name=spec["filename"],
+                vehicle_model=spec["model"],
+                file_size=file_path.stat().st_size,
+                file_path=str(file_path),
+            )
+            process_and_index_document(
+                document_id=doc_record["id"],
+                file_path=file_path,
+                document_name=spec["filename"],
+                vehicle_model=spec["model"],
+            )
         return
 
+    # Upgrade legacy text-only seed PDFs if present without embedded car images
     for spec in BROCHURE_SPECS:
-        file_path = config.UPLOADS_DIR / spec["filename"]
-        _build_pdf(
-            output_path=file_path,
-            title=spec["title"],
-            subtitle=spec["subtitle"],
-            pages=spec["pages"],
-        )
-        doc_record = create_document(
-            user_id=demo_user["id"],
-            filename=spec["filename"],
-            original_name=spec["filename"],
-            vehicle_model=spec["model"],
-            file_size=file_path.stat().st_size,
-            file_path=str(file_path),
-        )
-        process_and_index_document(
-            document_id=doc_record["id"],
-            file_path=file_path,
-            document_name=spec["filename"],
-            vehicle_model=spec["model"],
-        )
+        existing = existing_by_name.get(spec["filename"])
+        if existing and existing.get("file_size", 0) < 35000:
+            target_path = Path(existing["file_path"])
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            _build_pdf(
+                output_path=target_path,
+                title=spec["title"],
+                subtitle=spec["subtitle"],
+                accent_hex=spec["accent"],
+                image_filename=spec["image"],
+                pages=spec["pages"],
+            )
+            process_and_index_document(
+                document_id=existing["id"],
+                file_path=target_path,
+                document_name=spec["filename"],
+                vehicle_model=spec["model"],
+            )
+            update_document_status(
+                existing["id"], "indexed", file_size=target_path.stat().st_size
+            )

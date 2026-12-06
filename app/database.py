@@ -137,6 +137,7 @@ def update_document_status(
     page_count: int | None = None,
     chunk_count: int | None = None,
     error_message: str = "",
+    file_size: int | None = None,
 ) -> None:
     with get_db() as conn:
         conn.execute(
@@ -145,10 +146,11 @@ def update_document_status(
             SET status = ?,
                 page_count = COALESCE(?, page_count),
                 chunk_count = COALESCE(?, chunk_count),
+                file_size = COALESCE(?, file_size),
                 error_message = ?
             WHERE id = ?
             """,
-            (status, page_count, chunk_count, error_message, document_id),
+            (status, page_count, chunk_count, file_size, error_message, document_id),
         )
 
 

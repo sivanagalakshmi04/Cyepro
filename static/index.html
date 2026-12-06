@@ -12,17 +12,31 @@
   <div id="auth-screen" class="auth-screen">
     <div class="auth-container">
       <div class="auth-brand-panel">
-        <div class="brand-badge">HYUNDAI MOTOR CONSULTANT AI</div>
-        <h1>Intelligent Automotive Consultation Powered by RAG</h1>
+        <div class="brand-badge">HYUNDAI DIGITAL SHOWROOM • AI CONSULTANT</div>
+        <h1>Explore Every Hyundai Model with Verified RAG Intelligence</h1>
         <p class="brand-desc">
-          Explore verified Hyundai vehicle specifications, compare models and trims side-by-side,
-          and receive tailored recommendations grounded strictly in uploaded PDF brochures.
+          Compare SUVs, hatchbacks, and compact sedans side-by-side, inspect trim variants,
+          and browse illustrated Hyundai PDF brochures with zero-hallucination citations.
         </p>
-        <ul class="brand-highlights">
-          <li><strong>Document Intelligence:</strong> Upload &amp; auto-index Hyundai PDF brochures</li>
-          <li><strong>Structured Comparisons:</strong> Alcazar vs Creta, Alcazar variant matrices &amp; i20 vs Aura</li>
-          <li><strong>Zero Hallucination Guardrails:</strong> Inline page-level citations &amp; honest gap reporting</li>
-        </ul>
+
+        <div class="auth-car-gallery">
+          <div class="auth-car-tile">
+            <img src="/static/images/alcazar.jpg" alt="Hyundai Alcazar" />
+            <span>Alcazar • 6/7-Seater SUV</span>
+          </div>
+          <div class="auth-car-tile">
+            <img src="/static/images/creta.jpg" alt="Hyundai Creta" />
+            <span>Creta • Midsize SUV</span>
+          </div>
+          <div class="auth-car-tile">
+            <img src="/static/images/i20.jpg" alt="Hyundai i20" />
+            <span>i20 • Premium Hatch</span>
+          </div>
+          <div class="auth-car-tile">
+            <img src="/static/images/aura.jpg" alt="Hyundai Aura" />
+            <span>Aura • Compact Sedan</span>
+          </div>
+        </div>
       </div>
 
       <div class="auth-card">
@@ -50,7 +64,7 @@
           <div id="auth-error" class="alert-error hidden"></div>
 
           <button id="auth-submit" class="btn btn-primary btn-full" type="submit">
-            Sign In to Assistant
+            Sign In to Showroom
           </button>
 
           <div id="demo-fill-box" class="demo-box">
@@ -76,13 +90,13 @@
         </button>
         <div class="logo-mark">H</div>
         <div>
-          <div class="logo-title">Hyundai AI Consultant</div>
+          <div class="logo-title">Hyundai AI Showroom</div>
           <div id="rag-status-pill" class="logo-subtitle">Checking index status...</div>
         </div>
       </div>
 
       <nav class="topbar-nav" aria-label="Primary Navigation">
-        <button id="nav-chat" class="nav-pill active" type="button">AI Chat</button>
+        <button id="nav-chat" class="nav-pill active" type="button">AI Consultant</button>
         <button id="nav-docs" class="nav-pill" type="button">
           Brochures <span id="doc-count-badge" class="count-badge">0</span>
         </button>
@@ -103,26 +117,26 @@
     <main id="view-chat" class="workspace-chat">
       <aside id="chat-sidebar" class="chat-sidebar">
         <div class="sidebar-section">
-          <div class="sidebar-heading">Indexed Vehicles</div>
+          <div class="sidebar-heading">Showroom Fleet</div>
           <div id="indexed-models-list" class="model-chips"></div>
         </div>
 
         <div class="sidebar-section">
           <div class="sidebar-heading">Suggested Consultations</div>
           <div class="prompt-list">
-            <button class="prompt-chip" type="button" data-prompt="List the key specifications and features of the Hyundai Alcazar.">
+            <button class="prompt-chip accent-cyan" type="button" data-prompt="List the key specifications and features of the Hyundai Alcazar.">
               Alcazar Key Features
             </button>
-            <button class="prompt-chip" type="button" data-prompt="Compare the Hyundai Alcazar and Hyundai Creta across engine specifications, safety, comfort, technology, and performance.">
+            <button class="prompt-chip accent-rose" type="button" data-prompt="Compare the Hyundai Alcazar and Hyundai Creta across engine specifications, safety, comfort, technology, and performance.">
               Compare Alcazar vs Creta
             </button>
-            <button class="prompt-chip" type="button" data-prompt="Compare all Hyundai Alcazar variants (Executive, Prestige, Platinum, and Signature) in a table.">
+            <button class="prompt-chip accent-indigo" type="button" data-prompt="Compare all Hyundai Alcazar variants (Executive, Prestige, Platinum, and Signature) in a table.">
               Compare Alcazar Variants
             </button>
-            <button class="prompt-chip" type="button" data-prompt="I need a fuel-efficient car for daily city commutes and weekend family trips with good boot space. Should I choose the Hyundai i20 or Aura?">
+            <button class="prompt-chip accent-teal" type="button" data-prompt="I need a fuel-efficient car for daily city commutes and weekend family trips with good boot space. Should I choose the Hyundai i20 or Aura?">
               Recommend: i20 vs Aura
             </button>
-            <button class="prompt-chip" type="button" data-prompt="What is the ex-showroom price and 0-100 km/h time of the Hyundai Palisade?">
+            <button class="prompt-chip accent-amber" type="button" data-prompt="What is the ex-showroom price and 0-100 km/h time of the Hyundai Palisade?">
               Test Grounding Guardrail
             </button>
           </div>
@@ -181,10 +195,20 @@
         <section class="card">
           <div class="card-header-row">
             <div>
-              <h2>Managed Brochures</h2>
-              <p class="muted">View original PDFs, inspect indexed chunks, or remove brochures.</p>
+              <h2>Hyundai Brochure Gallery</h2>
+              <p class="muted">Visual overview of indexed vehicle brochures with instant PDF access.</p>
             </div>
             <button id="refresh-docs-btn" class="btn btn-secondary btn-sm" type="button">Refresh</button>
+          </div>
+          <div id="docs-card-grid" class="docs-card-grid"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-header-row">
+            <div>
+              <h2>Managed Brochures Index Table</h2>
+              <p class="muted">Document metadata, upload date, page/chunk count, and live indexing status.</p>
+            </div>
           </div>
 
           <div class="table-wrap">

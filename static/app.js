@@ -8,6 +8,45 @@ const state = {
   aiApiKey: sessionStorage.getItem("ai_api_key") || "",
 };
 
+const MODEL_META = {
+  alcazar: {
+    image: "/static/images/alcazar.jpg",
+    tagline: "6 & 7 Seater SUV • Level 2 ADAS",
+    barClass: "bar-alcazar",
+    prompt: "List the key specifications and features of the Hyundai Alcazar.",
+  },
+  creta: {
+    image: "/static/images/creta.jpg",
+    tagline: "5-Seater Midsize SUV • 36 Safety Features",
+    barClass: "bar-creta",
+    prompt: "List the key specifications, engines, and variants of the Hyundai Creta.",
+  },
+  i20: {
+    image: "/static/images/i20.jpg",
+    tagline: "Premium Hatchback • Bluelink & Sunroof",
+    barClass: "bar-i20",
+    prompt: "List the key specifications, mileage, and safety features of the Hyundai i20.",
+  },
+  aura: {
+    image: "/static/images/aura.jpg",
+    tagline: "Compact Sedan • 402L Boot & CNG Option",
+    barClass: "bar-aura",
+    prompt: "List the key specifications, boot space, and mileage of the Hyundai Aura.",
+  },
+};
+
+function getModelMeta(modelName) {
+  const key = (modelName || "").trim().toLowerCase();
+  return (
+    MODEL_META[key] || {
+      image: "/static/images/creta.jpg",
+      tagline: "Hyundai PDF Brochure",
+      barClass: "bar-default",
+      prompt: `Summarize the key specifications and features of the Hyundai ${modelName}.`,
+    }
+  );
+}
+
 const els = {
   authScreen: document.getElementById("auth-screen"),
   appShell: document.getElementById("app-shell"),
@@ -42,6 +81,7 @@ const els = {
   docModelInput: document.getElementById("doc-model-input"),
   uploadSubmitBtn: document.getElementById("upload-submit-btn"),
   uploadFeedback: document.getElementById("upload-feedback"),
+  docsCardGrid: document.getElementById("docs-card-grid"),
   docsTableBody: document.getElementById("docs-table-body"),
   refreshDocsBtn: document.getElementById("refresh-docs-btn"),
   logoutBtn: document.getElementById("logout-btn"),
@@ -103,7 +143,7 @@ function setAuthMode(mode) {
     els.tabRegister.classList.remove("active");
     els.nameGroup.classList.add("hidden");
     els.authName.required = false;
-    els.authSubmit.textContent = "Sign In to Assistant";
+    els.authSubmit.textContent = "Sign In to Showroom";
     els.demoFillBox.classList.remove("hidden");
   }
 }
@@ -163,6 +203,9 @@ async function loadDocuments() {
     const data = await resp.json();
     state.documents = data.documents || [];
     renderDocuments();
+    if (!state.messages.length) {
+      renderMessages();
+    }
   } catch (err) {
     console.error(err);
   }
@@ -172,19 +215,66 @@ function renderDocuments() {
   const docs = state.documents;
   els.docCountBadge.textContent = String(docs.length);
 
-  const indexedModels = [...new Set(docs.filter((d) => d.status === "indexed").map((d) => d.vehicle_model))];
-  if (indexedModels.length === 0) {
+  const indexedDocs = docs.filter((d) => d.status === "indexed");
+  const seenModels = new Set();
+  const uniqueIndexed = indexedDocs.filter((d) => {
+    const k = d.vehicle_model.toLowerCase();
+    if (seenModels.has(k)) return false;
+    seenModels.add(k);
+    return true;
+  });
+
+  if (uniqueIndexed.length === 0) {
     els.indexedModelsList.innerHTML = `<span class="muted">No indexed brochures yet</span>`;
   } else {
-    els.indexedModelsList.innerHTML = indexedModels
-      .map((m) => `<span class="model-chip">Hyundai ${escapeHtml(m)}</span>`)
+    els.indexedModelsList.innerHTML = uniqueIndexed
+      .map((d) => {
+        const meta = getModelMeta(d.vehicle_model);
+        return `
+          <button class="model-chip-card" type="button" onclick="askModelPrompt('${escapeHtml(d.vehicle_model).replace(/'/g, "\\'")}')">
+            <img class="model-chip-thumb" src="${meta.image}" alt="Hyundai ${escapeHtml(d.vehicle_model)}" />
+            <span>Hyundai ${escapeHtml(d.vehicle_model)}</span>
+          </button>
+        `;
+      })
       .join("");
   }
 
   if (docs.length === 0) {
+    els.docsCardGrid.innerHTML = `<p class="muted">No brochures uploaded yet. Upload a Hyundai PDF above to begin.</p>`;
     els.docsTableBody.innerHTML = `<tr><td colspan="6" class="empty-cell">No brochures uploaded yet. Upload a Hyundai PDF above to begin.</td></tr>`;
     return;
   }
+
+  els.docsCardGrid.innerHTML = docs
+    .map((doc) => {
+      const meta = getModelMeta(doc.vehicle_model);
+      const statusClass = `status-${escapeHtml(doc.status)}`;
+      return `
+        <article class="car-card">
+          <div class="car-card-media">
+            <img src="${meta.image}" alt="Hyundai ${escapeHtml(doc.vehicle_model)}" />
+            <span class="car-card-tag">Hyundai ${escapeHtml(doc.vehicle_model)}</span>
+          </div>
+          <div class="car-card-bar ${meta.barClass}"></div>
+          <div class="car-card-body">
+            <div class="car-card-title">${escapeHtml(doc.filename)}</div>
+            <div class="car-card-meta">
+              ${doc.page_count || 0} pages • ${doc.chunk_count || 0} indexed chunks
+            </div>
+            <div>
+              <span class="status-badge ${statusClass}">${escapeHtml(doc.status)}</span>
+            </div>
+            <div class="car-card-actions">
+              <a class="btn btn-accent btn-sm" href="/api/documents/${doc.id}/file" target="_blank" rel="noopener">View PDF</a>
+              <button class="btn btn-outline btn-sm" type="button" onclick="inspectChunks(${doc.id})">Chunks</button>
+              <button class="btn btn-danger btn-sm" type="button" onclick="deleteDoc(${doc.id}, '${escapeHtml(doc.filename).replace(/'/g, "\\'")}')">Delete</button>
+            </div>
+          </div>
+        </article>
+      `;
+    })
+    .join("");
 
   els.docsTableBody.innerHTML = docs
     .map((doc) => {
@@ -193,7 +283,7 @@ function renderDocuments() {
       return `
         <tr>
           <td><strong>${escapeHtml(doc.filename)}</strong></td>
-          <td><span class="model-chip">${escapeHtml(doc.vehicle_model)}</span></td>
+          <td><span class="model-chip">Hyundai ${escapeHtml(doc.vehicle_model)}</span></td>
           <td>${escapeHtml(formatDate(doc.upload_date))}</td>
           <td>${doc.page_count || 0} pages / ${doc.chunk_count || 0} chunks</td>
           <td><span class="status-badge ${statusClass}"${errTip}>${escapeHtml(doc.status)}</span></td>
@@ -216,6 +306,13 @@ function renderDocuments() {
     loadHealth();
   }
 }
+
+window.askModelPrompt = function (modelName) {
+  const meta = getModelMeta(modelName);
+  els.chatSidebar.classList.remove("open");
+  switchTab("chat");
+  sendChatMessage(meta.prompt);
+};
 
 window.inspectChunks = async function (docId) {
   try {
@@ -268,17 +365,60 @@ async function loadChatHistory() {
   }
 }
 
+function renderShowroomCardsHtml() {
+  const indexed = state.documents.filter((d) => d.status === "indexed");
+  const cardsSource = indexed.length
+    ? indexed
+    : [
+        { id: null, vehicle_model: "Alcazar", filename: "Hyundai_Alcazar_Brochure.pdf" },
+        { id: null, vehicle_model: "Creta", filename: "Hyundai_Creta_Brochure.pdf" },
+        { id: null, vehicle_model: "i20", filename: "Hyundai_i20_Brochure.pdf" },
+        { id: null, vehicle_model: "Aura", filename: "Hyundai_Aura_Brochure.pdf" },
+      ];
+
+  return `
+    <div class="showroom-grid">
+      ${cardsSource
+        .slice(0, 8)
+        .map((doc) => {
+          const meta = getModelMeta(doc.vehicle_model);
+          const pdfBtn = doc.id
+            ? `<a class="btn btn-secondary btn-sm" href="/api/documents/${doc.id}/file" target="_blank" rel="noopener">View PDF</a>`
+            : "";
+          return `
+            <article class="car-card">
+              <div class="car-card-media">
+                <img src="${meta.image}" alt="Hyundai ${escapeHtml(doc.vehicle_model)}" />
+                <span class="car-card-tag">Hyundai ${escapeHtml(doc.vehicle_model)}</span>
+              </div>
+              <div class="car-card-bar ${meta.barClass}"></div>
+              <div class="car-card-body">
+                <div class="car-card-title">Hyundai ${escapeHtml(doc.vehicle_model)}</div>
+                <div class="car-card-meta">${escapeHtml(meta.tagline)}</div>
+                <div class="car-card-actions">
+                  <button class="btn btn-primary btn-sm" type="button" onclick="askModelPrompt('${escapeHtml(doc.vehicle_model).replace(/'/g, "\\'")}')">Ask AI</button>
+                  ${pdfBtn}
+                </div>
+              </div>
+            </article>
+          `;
+        })
+        .join("")}
+    </div>
+  `;
+}
+
 function renderMessages() {
   if (!state.messages.length) {
     els.chatMessages.innerHTML = `
       <div class="welcome-banner">
-        <h2>Welcome to the Hyundai Automotive AI Consultant</h2>
-        <p class="muted">
-          Ask me to explain vehicle specifications, compare Hyundai models (such as Alcazar vs Creta),
-          break down variant trims, or recommend the right car (like i20 vs Aura) based on your needs.
-          Every answer is grounded strictly in the indexed PDF brochures.
+        <h2>Welcome to the Hyundai Digital Showroom &amp; AI Consultant</h2>
+        <p>
+          Select any Hyundai model card below or ask a question to explore verified specs,
+          compare vehicles &amp; variants, or open the illustrated PDF brochures.
         </p>
       </div>
+      ${renderShowroomCardsHtml()}
     `;
     return;
   }
